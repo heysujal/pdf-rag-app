@@ -6,12 +6,6 @@ services:
     restart: always
     volumes:
       - redis-data:/data
-  qdrant:
-    image: qdrant/qdrant
-    ports:
-      - 6333:6333
-    volumes:
-      - qdrant-data:/qdrant/storage
   server:
     build:
       context: .
@@ -28,10 +22,8 @@ services:
     command: npm run dev
     depends_on:
       - redis
-      - qdrant
     environment:
       - REDIS_HOST=redis
-      # QDRANT_URL will be read from .env file (supports both local and cloud URLs)
   worker:
     build:
       context: .
@@ -46,13 +38,10 @@ services:
       - uploads-data:/app/uploads
     depends_on:
       - redis
-      - qdrant
       - server
     environment:
       - REDIS_HOST=redis
-      # QDRANT_URL will be read from .env file (supports both local and cloud URLs)
 
 volumes:
   redis-data:
-  qdrant-data:
   uploads-data:

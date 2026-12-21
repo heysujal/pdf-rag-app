@@ -10,12 +10,8 @@
    ```bash
    cp server/.env.example server/.env
    ```
-   Then edit `server/.env` and add your `GEMINI_API_KEY`.
-   
-   **For Cloud Qdrant (optional):**
-   - Set `QDRANT_URL` to your cloud Qdrant URL (e.g., `https://your-cluster-id.qdrant.io`)
-   - Set `QDRANT_API_KEY` to your Qdrant API key
-   - If using cloud Qdrant, you can comment out the `qdrant` service in `docker-compose.yml` (optional)
+   Then edit `server/.env` and add your `GROQ_API_KEY` (LLM) and `PINECONE_API_KEY` (vector DB + embeddings).
+   The Pinecone index (`pdf-rag`) is created automatically on first use.
 
 2. **Start all services with Docker Compose:**
    ```bash
@@ -24,7 +20,6 @@
 
 3. **Access the services:**
    - Server API: http://localhost:3001
-   - Qdrant UI: http://localhost:6333
    - Redis: localhost:6379
 
 ### Hot Reload Development
@@ -66,7 +61,9 @@ but they couldn't share file system -> so other way was to add bucket.
 Skipped s3 approach and tried deploying using a single service using one Dockerfile.mono and for persistance attached volume 
 in railway to my pdf rag service.
 
-In Qdrant DB, to filter queries, we have to create index.
+Vectors live in Pinecone (embeddings via Pinecone's hosted `multilingual-e5-large`); each chunk carries the owner's `email` in metadata and every query filters on it.
+
+Deployed on Railway as one service (Dockerfile.mono runs server + worker) plus a Railway Redis; set `REDIS_URL=${{Redis.REDIS_URL}}`, `GROQ_API_KEY`, `PINECONE_API_KEY`.
 
 
 ## Future Scope
@@ -74,5 +71,5 @@ In Qdrant DB, to filter queries, we have to create index.
 - ✅ Storage of PDF per user and only fetch docs from their collections (Implemented)
 - Chat UI improvement
 - Showing the relevant PDF artifact being referred to answer the question
-- Server notifies when PDF upload is complete
+- ✅ UI shows when PDF processing is complete (job status polling)
 - Tracking of Jobs in logs. Handling failure of a Job.

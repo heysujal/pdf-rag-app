@@ -2,11 +2,14 @@
 
 import { Button } from '@/components/ui/button';
 import { useUser } from '@clerk/nextjs';
-import { FileText, Loader2, Upload } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { CheckCircle2, FileText, Loader2, Upload } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 
-type UploadStatus = 'idle' | 'uploading' | 'success' | 'error';
+type UploadStatus = 'idle' | 'uploading' | 'processing' | 'success' | 'error';
+
+const POLL_MS = 2000;
+const POLL_TIMEOUT_MS = 5 * 60 * 1000;
 
 export function FileUpload() {
   const [fileName, setFileName] = useState<string | null>(null);
@@ -16,6 +19,40 @@ export function FileUpload() {
   const email = user?.primaryEmailAddress?.emailAddress;
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const pollRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => { if (pollRef.current) clearTimeout(pollRef.current); }, []);
+
+  // Poll the server until the worker has finished embedding the PDF
+  const pollStatus = (jobId: string | number, userEmail: string, startedAt = Date.now()) => {
+    pollRef.current = setTimeout(async () => {
+      try {
+        const res = await fetch(
+          `${process.env.NEXT_PUBLIC_API_URL}/upload/status/${jobId}?email=${encodeURIComponent(userEmail)}`
+        );
+        const data = await res.json().catch(() => ({}));
+        if (data?.state === 'completed') {
+          setStatus('success');
+          setStatusMessage('Ready! You can now ask questions about this PDF.');
+          return;
+        }
+        if (data?.state === 'failed') {
+          setStatus('error');
+          setStatusMessage(`Processing failed${data?.error ? `: ${data.error}` : ''}. Please try again.`);
+          return;
+        }
+        if (Date.now() - startedAt > POLL_TIMEOUT_MS) {
+          setStatus('error');
+          setStatusMessage('Processing is taking too long. Please try again.');
+          return;
+        }
+      } catch {
+        // transient network error: keep polling until the timeout
+      }
+      pollStatus(jobId, userEmail, startedAt);
+    }, POLL_MS);
+  };
+
   const openFilePicker = () => fileInputRef.current?.click();
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -23,6 +60,7 @@ export function FileUpload() {
     if (!file || !email) return;
 
     setFileName(file.name);
+    if (pollRef.current) clearTimeout(pollRef.current);
     setStatus('uploading');
     setStatusMessage('');
 
@@ -44,8 +82,14 @@ export function FileUpload() {
         return;
       }
 
-      setStatus('success');
-      setStatusMessage(data?.message ?? 'PDF is being processed. You can ask questions once it\'s ready.');
+      if (data?.jobId === undefined) {
+        setStatus('success');
+        setStatusMessage(data?.message ?? 'PDF uploaded.');
+      } else {
+        setStatus('processing');
+        setStatusMessage('Reading and indexing your PDF… this usually takes 10–30 seconds.');
+        pollStatus(data.jobId, email);
+      }
     } catch {
       setStatus('error');
       setStatusMessage('Network error. Please try again.');
@@ -63,6 +107,7 @@ export function FileUpload() {
   }
 
   const isUploading = status === 'uploading';
+  const isBusy = isUploading || status === 'processing';
 
   return (
     <div className="flex h-full flex-col items-center justify-center p-6">
@@ -84,7 +129,7 @@ export function FileUpload() {
             accept="application/pdf"
             className="hidden"
             onChange={handleFileChange}
-            disabled={isUploading}
+            disabled={isBusy}
             aria-label="Choose PDF file"
           />
           <Button
@@ -92,13 +137,18 @@ export function FileUpload() {
             variant="outline"
             size="lg"
             onClick={openFilePicker}
-            disabled={isUploading}
+            disabled={isBusy}
             className="w-full gap-2"
           >
-            {isUploading ? (
+            {isBusy ? (
               <>
                 <Loader2 className="size-4 animate-spin shrink-0" aria-hidden />
-                <span>Uploading…</span>
+                <span>{isUploading ? 'Uploading…' : 'Processing…'}</span>
+              </>
+            ) : status === 'success' ? (
+              <>
+                <CheckCircle2 className="size-4 shrink-0 text-green-600" aria-hidden />
+                <span className="truncate">{fileName} — upload another</span>
               </>
             ) : (
               <>
