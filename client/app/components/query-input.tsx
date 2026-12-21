@@ -6,6 +6,35 @@ import { useUser } from '@clerk/nextjs';
 import { Loader2, Send } from 'lucide-react';
 import { useCallback, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
+import ReactMarkdown, { type Components } from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+
+// Tailwind has no typography plugin here, so style markdown elements explicitly.
+const markdownComponents: Components = {
+  p: (props) => <p className="my-2 first:mt-0 last:mb-0" {...props} />,
+  ul: (props) => <ul className="my-2 list-disc space-y-1 pl-5" {...props} />,
+  ol: (props) => <ol className="my-2 list-decimal space-y-1 pl-5" {...props} />,
+  li: (props) => <li className="pl-0.5" {...props} />,
+  h1: (props) => <h3 className="mt-3 mb-1 text-base font-semibold" {...props} />,
+  h2: (props) => <h3 className="mt-3 mb-1 text-base font-semibold" {...props} />,
+  h3: (props) => <h4 className="mt-3 mb-1 font-semibold" {...props} />,
+  h4: (props) => <h4 className="mt-2 mb-1 font-semibold" {...props} />,
+  strong: (props) => <strong className="font-semibold" {...props} />,
+  a: (props) => <a className="underline underline-offset-2" target="_blank" rel="noreferrer" {...props} />,
+  blockquote: (props) => <blockquote className="my-2 border-l-2 border-border pl-3 text-muted-foreground" {...props} />,
+  hr: () => <hr className="my-3 border-border" />,
+  pre: (props) => <pre className="my-2 overflow-x-auto rounded-md bg-muted p-3 text-xs" {...props} />,
+  code: ({ className, ...props }) => (
+    <code className={cn('rounded bg-muted px-1 py-0.5 text-xs', className)} {...props} />
+  ),
+  table: (props) => (
+    <div className="my-2 overflow-x-auto">
+      <table className="w-full border-collapse text-xs" {...props} />
+    </div>
+  ),
+  th: (props) => <th className="border border-border bg-muted px-2 py-1 text-left font-medium" {...props} />,
+  td: (props) => <td className="border border-border px-2 py-1" {...props} />,
+};
 
 interface Message {
   id: string;
@@ -136,7 +165,15 @@ export function QueryInput() {
                     : 'bg-card text-card-foreground border border-border'
                 )}
               >
-                <p className="whitespace-pre-wrap wrap-break-word">{msg.content}</p>
+                {msg.role === 'assistant' ? (
+                  <div className="wrap-break-word">
+                    <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
+                      {msg.content}
+                    </ReactMarkdown>
+                  </div>
+                ) : (
+                  <p className="whitespace-pre-wrap wrap-break-word">{msg.content}</p>
+                )}
               </div>
             </div>
           ))}
